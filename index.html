@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tamagotchi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Nunito+Sans:wght@400;600&display=swap');
+
+  :root {
+    --bg: #0f0e17;
+    --bg2: #1a1825;
+    --bg3: #252336;
+    --card: #1e1c2e;
+    --accent: #ff6b9d;
+    --accent2: #c77dff;
+    --accent3: #48cae4;
+    --gold: #ffd166;
+    --green: #06d6a0;
+    --red: #ef476f;
+    --text: #fffffe;
+    --text2: #a8a4c8;
+    --border: rgba(255,255,255,0.08);
+    --radius: 20px;
+    --radius-sm: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Nunito', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  /* ── Loading Screen ── */
+  #loading {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 16px; z-index: 999;
+    transition: opacity 0.5s;
+  }
+  .loading-pet { font-size: 72px; animation: bounce 1s infinite; }
+  .loading-text { font-size: 18px; font-weight: 700; color: var(--text2); }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+
+  /* ── App Shell ── */
+  #app { display: none; flex-direction: column; min-height: 100vh; }
+  #app.visible { display: flex; }
+
+  /* ── Header ── */
+  .header {
+    padding: 16px 20px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(180deg, var(--bg) 0%, transparent 100%);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .header-coins {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg3); border-radius: 20px;
+    padding: 6px 14px; font-weight: 800; font-size: 15px;
+  }
+  .header-level {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 20px; padding: 6px 14px;
+    font-weight: 800; font-size: 14px;
+  }
+  .header-name { font-weight: 900; font-size: 16px; }
+
+  /* ── Nav Tabs ── */
+  .nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    display: flex; padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+    z-index: 10;
+  }
+  .nav-btn {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; gap: 3px;
+    background: none; border: none; cursor: pointer;
+    color: var(--text2); font-family: 'Nunito', sans-serif;
+    font-size: 10px; font-weight: 700; padding: 4px 0;
+    transition: color 0.2s;
+  }
+  .nav-btn .icon { font-size: 22px; line-height: 1; }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn.active .icon { filter: drop-shadow(0 0 8px var(--accent)); }
+
+  /* ── Pages ── */
+  .page { display: none; flex: 1; padding: 0 16px 80px; overflow-y: auto; }
+  .page.active { display: block; }
+
+  /* ── Pet Card ── */
+  .pet-stage {
+    text-align: center; padding: 24px 0 16px;
+  }
+  .pet-emoji-wrap {
+    position: relative; display: inline-block;
+    width: 140px; height: 140px;
+  }
+  .pet-emoji-bg {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle, rgba(199,125,255,0.2) 0%, transparent 70%);
+    animation: pulse-glow 3s infinite;
+  }
+  .pet-emoji {
+    font-size: 90px; line-height: 140px;
+    position: relative; z-index: 1;
+    animation: float 4s ease-in-out infinite;
+    display: block;
+  }
+  @keyframes float {
+    0%,100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-10px) rotate(2deg); }
+  }
+  @keyframes pulse-glow {
+    0%,100% { transform: scale(1); opacity: 0.6; }
+    50% { transform: scale(1.1); opacity: 1; }
+  }
+  .pet-name {
+    font-size: 26px; font-weight: 900; margin-top: 8px;
+    background: linear-gradient(135deg, var(--text), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .pet-stage-badge {
+    display: inline-block; margin-top: 4px;
+    background: var(--bg3); border-radius: 20px;
+    padding: 4px 12px; font-size: 12px; font-weight: 700; color: var(--text2);
+  }
+
+  /* ── Stats ── */
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin: 16px 0;
+  }
+  .stat-card {
+    background: var(--card);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    transition: transform 0.15s;
+  }
+  .stat-card:active { transform: scale(0.97); }
+  .stat-top {
+    display: flex; align-items: center;
+    justify-content: space-between; margin-bottom: 8px;
+  }
+  .stat-label { font-size: 12px; font-weight: 700; color: var(--text2); }
+  .stat-value { font-size: 14px; font-weight: 800; }
+  .stat-bar-bg {
+    height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden;
+  }
+  .stat-bar-fill {
+    height: 100%; border-radius: 3px;
+    transition: width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .bar-health { background: linear-gradient(90deg, #ef476f, #ff6b9d); }
+  .bar-hunger { background: linear-gradient(90deg, #ffd166, #ff9f1c); }
+  .bar-mood   { background: linear-gradient(90deg, #c77dff, #7b2ff7); }
+  .bar-energy { background: linear-gradient(90deg, #48cae4, #0096c7); }
+
+  .stat-warn { color: var(--red) !important; }
+
+  /* ── XP Bar ── */
+  .xp-section {
+    background: var(--card); border-radius: var(--radius-sm);
+    padding: 14px 16px; margin-bottom: 10px;
+    border: 1px solid var(--border);
+  }
+  .xp-top {
+    display: flex; justify-content: space-between;
+    font-size: 12px; font-weight: 700; color: var(--text2); margin-bottom: 8px;
+  }
+  .xp-bar-bg {
+    height: 8px; background: var(--bg3); border-radius: 4px; overflow: hidden;
+  }
+  .xp-bar-fill {
+    height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, var(--gold), var(--accent));
+    transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /* ── Action Buttons ── */
+  .actions-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin: 16px 0;
+  }
+  .action-btn {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 16px 12px;
+    cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; gap: 6px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 13px; font-weight: 700; color: var(--text);
+    transition: all 0.15s; position: relative; overflow: hidden;
+  }
+  .action-btn:active { transform: scale(0.95); }
+  .action-btn .btn-icon { font-size: 28px; }
+  .action-btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: white;
+  }
+  .action-btn.sleeping {
+    background: linear-gradient(135deg, #1a1a4e, #2d2d6e);
+    border-color: var(--accent3);
+  }
+  .action-btn:disabled {
+    opacity: 0.4; cursor: not-allowed;
+  }
+  .action-btn .cooldown-badge {
+    position: absolute; top: 6px; right: 6px;
+    background: rgba(0,0,0,0.5); border-radius: 10px;
+    padding: 2px 6px; font-size: 10px; font-weight: 700;
+  }
+  /* Ripple */
+  .ripple {
+    position: absolute; border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    transform: scale(0); animation: ripple-anim 0.5s linear;
+    pointer-events: none;
+  }
+  @keyframes ripple-anim {
+    to { transform: scale(4); opacity: 0; }
+  }
+
+  /* ── Status Badge ── */
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 20px;
+    font-size: 12px; font-weight: 700; margin-bottom: 12px;
+  }
+  .status-alive { background: rgba(6,214,160,0.15); color: var(--green); }
+  .status-sleeping { background: rgba(72,202,228,0.15); color: var(--accent3); }
+  .status-critical { background: rgba(239,71,111,0.15); color: var(--red); }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: blink 2s infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 12px 20px;
+    font-size: 14px; font-weight: 700; white-space: nowrap;
+    opacity: 0; transition: all 0.3s; z-index: 100;
+    max-width: calc(100vw - 40px); text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.success { border-color: var(--green); color: var(--green); }
+  #toast.error { border-color: var(--red); color: var(--red); }
+  #toast.info { border-color: var(--accent2); color: var(--accent2); }
+
+  /* ── Section Title ── */
+  .section-title {
+    font-size: 13px; font-weight: 800; color: var(--text2);
+    text-transform: uppercase; letter-spacing: 1.5px;
+    margin: 20px 0 10px;
+  }
+
+  /* ── Shop Page ── */
+  .shop-cats {
+    display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px;
+    scrollbar-width: none;
+  }
+  .shop-cats::-webkit-scrollbar { display: none; }
+  .cat-btn {
+    flex-shrink: 0; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 20px; padding: 6px 16px;
+    font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 700;
+    color: var(--text2); cursor: pointer; white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .cat-btn.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: white;
+  }
+  .shop-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .shop-item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 16px 14px;
+    cursor: pointer; transition: all 0.15s;
+    position: relative;
+  }
+  .shop-item:active { transform: scale(0.97); }
+  .shop-item-emoji { font-size: 32px; margin-bottom: 8px; }
+  .shop-item-name { font-size: 13px; font-weight: 800; margin-bottom: 4px; }
+  .shop-item-desc { font-size: 11px; color: var(--text2); margin-bottom: 8px; line-height: 1.4; }
+  .shop-item-price {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--bg3); border-radius: 12px;
+    padding: 4px 10px; font-size: 12px; font-weight: 800; color: var(--gold);
+  }
+  .rarity-badge {
+    position: absolute; top: 8px; right: 8px;
+    font-size: 10px; font-weight: 700; padding: 2px 6px;
+    border-radius: 8px;
+  }
+  .rarity-common    { background: rgba(168,164,200,0.2); color: var(--text2); }
+  .rarity-uncommon  { background: rgba(6,214,160,0.2);   color: var(--green); }
+  .rarity-rare      { background: rgba(72,202,228,0.2);   color: var(--accent3); }
+  .rarity-epic      { background: rgba(199,125,255,0.2);  color: var(--accent2); }
+  .rarity-legendary { background: rgba(255,209,102,0.2);  color: var(--gold); }
+
+  /* ── Inventory Page ── */
+  .inv-list { display: flex; flex-direction: column; gap: 8px; }
+  .inv-item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    display: flex; align-items: center; gap: 14px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .inv-item:active { transform: scale(0.98); }
+  .inv-item-emoji { font-size: 28px; flex-shrink: 0; }
+  .inv-item-info { flex: 1; }
+  .inv-item-name { font-size: 14px; font-weight: 800; }
+  .inv-item-desc { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .inv-item-qty {
+    background: var(--bg3); border-radius: 12px;
+    padding: 4px 10px; font-size: 13px; font-weight: 800; color: var(--accent2);
+    flex-shrink: 0;
+  }
+  .use-btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; border-radius: 10px; padding: 6px 14px;
+    font-family: 'Nunito', sans-serif; font-size: 12px; font-weight: 800;
+    color: white; cursor: pointer; flex-shrink: 0;
+    transition: opacity 0.15s;
+  }
+  .use-btn:active { opacity: 0.8; }
+
+  /* ── Quests Page ── */
+  .quest-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 16px;
+    margin-bottom: 10px;
+  }
+  .quest-header {
+    display: flex; align-items: flex-start;
+    justify-content: space-between; margin-bottom: 10px;
+  }
+  .quest-title { font-size: 15px; font-weight: 800; }
+  .quest-type-badge {
+    font-size: 10px; font-weight: 700; padding: 3px 8px;
+    border-radius: 8px; flex-shrink: 0; margin-left: 8px;
+  }
+  .quest-daily   { background: rgba(255,209,102,0.2); color: var(--gold); }
+  .quest-weekly  { background: rgba(72,202,228,0.2);  color: var(--accent3); }
+  .quest-story   { background: rgba(199,125,255,0.2); color: var(--accent2); }
+  .quest-desc { font-size: 13px; color: var(--text2); margin-bottom: 10px; }
+  .quest-progress-bar {
+    height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin-bottom: 8px;
+  }
+  .quest-progress-fill {
+    height: 100%; border-radius: 3px;
+    background: linear-gradient(90deg, var(--gold), var(--accent));
+    transition: width 0.5s ease;
+  }
+  .quest-rewards {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .reward-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--bg3); border-radius: 10px;
+    padding: 3px 8px; font-size: 11px; font-weight: 700; color: var(--gold);
+  }
+
+  /* ── Profile Page ── */
+  .profile-header {
+    text-align: center; padding: 20px 0 16px;
+  }
+  .profile-avatar { font-size: 60px; margin-bottom: 8px; }
+  .profile-username { font-size: 20px; font-weight: 900; }
+  .profile-stats {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px; margin: 16px 0;
+  }
+  .profile-stat {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 12px 8px; text-align: center;
+  }
+  .profile-stat-value { font-size: 20px; font-weight: 900; color: var(--accent); }
+  .profile-stat-label { font-size: 11px; font-weight: 700; color: var(--text2); margin-top: 2px; }
+
+  .leaderboard-item {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px; margin-bottom: 8px;
+  }
+  .lb-rank { font-size: 18px; font-weight: 900; width: 32px; text-align: center; flex-shrink: 0; }
+  .lb-pet { font-size: 26px; flex-shrink: 0; }
+  .lb-info { flex: 1; }
+  .lb-pet-name { font-size: 14px; font-weight: 800; }
+  .lb-owner { font-size: 12px; color: var(--text2); }
+  .lb-level {
+    background: var(--bg3); border-radius: 12px;
+    padding: 4px 10px; font-size: 12px; font-weight: 800; color: var(--accent2);
+  }
+
+  /* ── Empty State ── */
+  .empty-state {
+    text-align: center; padding: 40px 20px;
+    color: var(--text2);
+  }
+  .empty-state-icon { font-size: 48px; margin-bottom: 12px; }
+  .empty-state-text { font-size: 15px; font-weight: 700; }
+  .empty-state-sub { font-size: 13px; margin-top: 6px; opacity: 0.7; }
+
+  /* ── New Pet Form ── */
+  .form-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px 20px; text-align: center;
+  }
+  .form-title { font-size: 22px; font-weight: 900; margin-bottom: 8px; }
+  .form-sub { font-size: 14px; color: var(--text2); margin-bottom: 20px; }
+  .form-input {
+    width: 100%; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    font-family: 'Nunito', sans-serif; font-size: 16px; font-weight: 700;
+    color: var(--text); outline: none; margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .species-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px;
+  }
+  .species-btn {
+    background: var(--bg3); border: 2px solid transparent;
+    border-radius: var(--radius-sm); padding: 12px 8px;
+    cursor: pointer; font-size: 24px; text-align: center;
+    transition: all 0.15s;
+  }
+  .species-btn.selected { border-color: var(--accent); background: rgba(255,107,157,0.1); }
+  .species-label { font-size: 10px; font-weight: 700; color: var(--text2); margin-top: 4px; }
+  .submit-btn {
+    width: 100%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; border-radius: var(--radius-sm); padding: 16px;
+    font-family: 'Nunito', sans-serif; font-size: 16px; font-weight: 900;
+    color: white; cursor: pointer; transition: opacity 0.15s;
+  }
+  .submit-btn:active { opacity: 0.85; }
+  .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Confirm Modal ── */
+  #modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    z-index: 200; display: none; align-items: flex-end;
+  }
+  #modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--bg2); border-radius: 24px 24px 0 0;
+    padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+    width: 100%; animation: slide-up 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes slide-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .modal-title { font-size: 20px; font-weight: 900; margin-bottom: 8px; }
+  .modal-body { font-size: 14px; color: var(--text2); margin-bottom: 20px; line-height: 1.6; }
+  .modal-btns { display: flex; gap: 10px; }
+  .modal-btn {
+    flex: 1; padding: 14px; border-radius: var(--radius-sm); border: none;
+    font-family: 'Nunito', sans-serif; font-size: 15px; font-weight: 800;
+    cursor: pointer; transition: opacity 0.15s;
+  }
+  .modal-btn:active { opacity: 0.8; }
+  .modal-btn.cancel { background: var(--bg3); color: var(--text2); }
+  .modal-btn.confirm { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: white; }
+
+  /* ── Daily Reward ── */
+  .daily-card {
+    background: linear-gradient(135deg, rgba(255,107,157,0.15), rgba(199,125,255,0.15));
+    border: 1px solid rgba(255,107,157,0.3);
+    border-radius: var(--radius); padding: 24px 20px; text-align: center;
+    margin-bottom: 16px; position: relative; overflow: hidden;
+  }
+  .daily-glow {
+    position: absolute; top: -40px; left: 50%; transform: translateX(-50%);
+    width: 200px; height: 200px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,107,157,0.3) 0%, transparent 70%);
+  }
+  .daily-icon { font-size: 48px; margin-bottom: 8px; position: relative; z-index: 1; }
+  .daily-title { font-size: 20px; font-weight: 900; position: relative; z-index: 1; }
+  .daily-sub { font-size: 13px; color: var(--text2); margin-top: 4px; position: relative; z-index: 1; }
+  .daily-streak {
+    display: flex; justify-content: center; gap: 6px; margin: 16px 0;
+    position: relative; z-index: 1;
+  }
+  .streak-dot {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--bg3); border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800;
+  }
+  .streak-dot.done { background: linear-gradient(135deg, var(--gold), var(--accent)); border-color: transparent; }
+  .claim-btn {
+    width: 100%; background: linear-gradient(135deg, var(--gold), var(--accent));
+    border: none; border-radius: var(--radius-sm); padding: 16px;
+    font-family: 'Nunito', sans-serif; font-size: 16px; font-weight: 900;
+    color: var(--bg); cursor: pointer; transition: opacity 0.15s;
+    position: relative; z-index: 1; margin-top: 8px;
+  }
+  .claim-btn:active { opacity: 0.85; }
+  .claim-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="loading-pet">🥚</div>
+  <div class="loading-text">Загружаем питомца...</div>
+</div>
+
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-coins" id="header-coins">🪙 <span id="coins-val">0</span></div>
+    <div class="header-name" id="header-username">Игрок</div>
+    <div class="header-level" id="header-level">Ур. 1</div>
+  </div>
+
+  <!-- Pages -->
+
+  <!-- PET PAGE -->
+  <div class="page active" id="page-pet">
+    <div id="pet-view">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- SHOP PAGE -->
+  <div class="page" id="page-shop">
+    <div class="section-title">Магазин</div>
+    <div class="shop-cats" id="shop-cats"></div>
+    <div class="shop-grid" id="shop-grid"></div>
+  </div>
+
+  <!-- INVENTORY PAGE -->
+  <div class="page" id="page-inv">
+    <div class="section-title">Инвентарь</div>
+    <div class="inv-list" id="inv-list"></div>
+  </div>
+
+  <!-- QUESTS PAGE -->
+  <div class="page" id="page-quests">
+    <div class="section-title">Активные квесты</div>
+    <div id="quests-active"></div>
+    <div class="section-title">Ежедневная награда</div>
+    <div id="daily-section"></div>
+  </div>
+
+  <!-- PROFILE PAGE -->
+  <div class="page" id="page-profile">
+    <div class="profile-header">
+      <div class="profile-avatar">👤</div>
+      <div class="profile-username" id="profile-name">Загрузка...</div>
+    </div>
+    <div class="profile-stats" id="profile-stats"></div>
+    <div class="section-title">Топ питомцев</div>
+    <div id="leaderboard"></div>
+  </div>
+
+  <!-- Nav -->
+  <nav class="nav">
+    <button class="nav-btn active" onclick="switchPage('pet', this)">
+      <span class="icon">🐾</span>Питомец
+    </button>
+    <button class="nav-btn" onclick="switchPage('shop', this)">
+      <span class="icon">🛒</span>Магазин
+    </button>
+    <button class="nav-btn" onclick="switchPage('inv', this)">
+      <span class="icon">🎒</span>Рюкзак
+    </button>
+    <button class="nav-btn" onclick="switchPage('quests', this)">
+      <span class="icon">📜</span>Квесты
+    </button>
+    <button class="nav-btn" onclick="switchPage('profile', this)">
+      <span class="icon">👤</span>Профиль
+    </button>
+  </nav>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Modal -->
+<div id="modal-overlay" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-title" id="modal-title">Подтвердить</div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-btns">
+      <button class="modal-btn cancel" onclick="closeModal()">Отмена</button>
+      <button class="modal-btn confirm" id="modal-confirm">Купить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Telegram WebApp ──────────────────────────────────────────────────────────
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  tg.setHeaderColor('#0f0e17');
+  tg.setBackgroundColor('#0f0e17');
+}
+
+const API = ''; // Будет заменён на реальный URL бэкенда
+const USER_ID = tg?.initDataUnsafe?.user?.id || 0;
+const USERNAME = tg?.initDataUnsafe?.user?.first_name || 'Игрок';
+
+// ── State ────────────────────────────────────────────────────────────────────
+let state = {
+  user: null,
+  pet: null,
+  inventory: [],
+  shop_items: [],
+  quests: [],
+  leaderboard: [],
+  daily_claimed: false,
+  daily_streak: 0,
+  shop_category: 'all',
+};
+
+// ── Mock Data (работает без бэкенда) ─────────────────────────────────────────
+function loadMockData() {
+  state.user = {
+    id: 1, telegram_id: USER_ID,
+    first_name: USERNAME, username: USERNAME,
+    coins: 350, is_banned: false,
+  };
+  state.pet = {
+    id: 1, name: 'Барсик',
+    species: 'cat', evolution_stage: 'baby',
+    level: 3, experience: 45, xp_to_next: 100,
+    health: 72, hunger: 45, mood: 88, energy: 61,
+    age_days: 5, is_sleeping: false, is_alive: true,
+  };
+  state.inventory = [
+    { item: { id:1, name:'Яблоко',   emoji:'🍎', category:'food',     rarity:'common',    description:'Восстанавливает сытость +20',  effects:{hunger_restore:20} }, quantity: 3 },
+    { item: { id:2, name:'Мячик',    emoji:'⚽', category:'toy',      rarity:'common',    description:'Улучшает настроение +25',       effects:{mood_boost:25}    }, quantity: 1 },
+    { item: { id:3, name:'Таблетка', emoji:'💊', category:'medicine', rarity:'common',    description:'Восстанавливает здоровье +30',  effects:{health_restore:30}}, quantity: 2 },
+  ];
+  state.shop_items = [
+    { id:1,  name:'Яблоко',      emoji:'🍎', category:'food',     rarity:'common',    price:10,  description:'Свежее яблочко +20 сытости',    effects:{hunger_restore:20} },
+    { id:2,  name:'Рыбка',       emoji:'🐟', category:'food',     rarity:'common',    price:15,  description:'Питомцы обожают рыбку +30',     effects:{hunger_restore:30} },
+    { id:3,  name:'Торт',        emoji:'🎂', category:'food',     rarity:'uncommon',  price:50,  description:'Праздничный торт +40/+15',      effects:{hunger_restore:40,mood_boost:15} },
+    { id:4,  name:'Суши',        emoji:'🍣', category:'food',     rarity:'rare',      price:100, description:'Изысканное угощение +60 опыта', effects:{hunger_restore:60,xp_bonus:10} },
+    { id:5,  name:'Мячик',       emoji:'⚽', category:'toy',      rarity:'common',    price:20,  description:'Простой резиновый мяч +25',     effects:{mood_boost:25} },
+    { id:6,  name:'Консоль',     emoji:'🎮', category:'toy',      rarity:'rare',      price:150, description:'Мини-игровая консоль +50',      effects:{mood_boost:50,xp_bonus:15} },
+    { id:7,  name:'Таблетка',    emoji:'💊', category:'medicine', rarity:'common',    price:30,  description:'Базовое лечение +30',           effects:{health_restore:30} },
+    { id:8,  name:'Эликсир',     emoji:'⚗️', category:'medicine', rarity:'rare',      price:200, description:'Сильное зелье +100 здоровья',   effects:{health_restore:100} },
+    { id:9,  name:'Звёздная пыль',emoji:'⭐',category:'boost',    rarity:'rare',      price:200, description:'Удваивает опыт +100 XP',        effects:{xp_bonus:100} },
+    { id:10, name:'Амулет удачи', emoji:'🍀',category:'boost',    rarity:'epic',      price:400, description:'Приносит монеты +200',          effects:{coins_bonus:200} },
+  ];
+  state.quests = [
+    { id:1, title:'Первая еда',   description:'Покорми питомца 3 раза', quest_type:'daily',  reward_coins:50, reward_xp:30, progress:{feed:{current:1,target:3}} },
+    { id:2, title:'Игровой день', description:'Поиграй 5 раз',          quest_type:'daily',  reward_coins:60, reward_xp:40, progress:{play:{current:3,target:5}} },
+    { id:3, title:'На вершину',   description:'Достигни 5 уровня',      quest_type:'story',  reward_coins:300,reward_xp:200,progress:{level:{current:3,target:5}} },
+  ];
+  state.leaderboard = [
+    { rank:1, pet_name:'Дракоша', pet_emoji:'🐉', user_name:'Алекс',  level:47 },
+    { rank:2, pet_name:'Барсик',  pet_emoji:'🐺', user_name:'Маша',   level:32 },
+    { rank:3, pet_name:'Пушок',   pet_emoji:'🦊', user_name:'Костя',  level:28 },
+    { rank:4, pet_name:'Звёздочка',pet_emoji:'🐥',user_name:'Аня',    level:19 },
+    { rank:5, pet_name:'Тигрик',  pet_emoji:'🐣', user_name:'Вася',   level:12 },
+  ];
+  state.daily_streak = 4;
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+async function init() {
+  loadMockData();
+  await new Promise(r => setTimeout(r, 800));
+  document.getElementById('loading').style.opacity = '0';
+  setTimeout(() => {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').classList.add('visible');
+  }, 500);
+  updateHeader();
+  renderPetPage();
+  renderShop();
+  renderInventory();
+  renderQuests();
+  renderProfile();
+}
+
+// ── Header ───────────────────────────────────────────────────────────────────
+function updateHeader() {
+  const { user, pet } = state;
+  if (user) {
+    document.getElementById('coins-val').textContent = user.coins;
+    document.getElementById('header-username').textContent = user.first_name || user.username || 'Игрок';
+  }
+  if (pet) {
+    document.getElementById('header-level').textContent = `Ур. ${pet.level}`;
+  }
+}
+
+// ── Pet Page ─────────────────────────────────────────────────────────────────
+function renderPetPage() {
+  const { pet } = state;
+  const view = document.getElementById('pet-view');
+
+  if (!pet) {
+    view.innerHTML = renderNewPetForm();
+    return;
+  }
+
+  const stageEmoji = { egg:'🥚', baby:'🐣', child:'🐥', teen:'🦊', adult:'🐺', legend:'🐉' };
+  const stageNames = { egg:'Яйцо', baby:'Малыш', child:'Детёныш', teen:'Подросток', adult:'Взрослый', legend:'Легенда' };
+  const emoji = stageEmoji[pet.evolution_stage] || '🐣';
+
+  const statusClass = pet.is_sleeping ? 'status-sleeping' : (pet.health <= 20 || pet.hunger <= 20 ? 'status-critical' : 'status-alive');
+  const statusText  = pet.is_sleeping ? '😴 Спит' : (pet.health <= 20 ? '⚠️ Нужна помощь!' : '✨ Бодрствует');
+
+  view.innerHTML = `
+    <div class="pet-stage">
+      <div class="pet-emoji-wrap">
+        <div class="pet-emoji-bg"></div>
+        <span class="pet-emoji">${emoji}</span>
+      </div>
+      <div class="pet-name">${pet.name}</div>
+      <div class="pet-stage-badge">${stageNames[pet.evolution_stage] || 'Малыш'} · ${pet.age_days} дн.</div>
+    </div>
+
+    <div style="text-align:center;margin-bottom:8px">
+      <span class="status-badge ${statusClass}">
+        <span class="status-dot"></span>${statusText}
+      </span>
+    </div>
+
+    <div class="xp-section">
+      <div class="xp-top">
+        <span>✨ Опыт (Ур. ${pet.level})</span>
+        <span>${pet.experience} / ${pet.xp_to_next} XP</span>
+      </div>
+      <div class="xp-bar-bg">
+        <div class="xp-bar-fill" style="width:${Math.round(pet.experience/pet.xp_to_next*100)}%"></div>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      ${renderStat('❤️', 'Здоровье',   pet.health,  'health')}
+      ${renderStat('🍽️','Сытость',    pet.hunger,  'hunger')}
+      ${renderStat('😊', 'Настроение', pet.mood,    'mood')}
+      ${renderStat('⚡', 'Энергия',    pet.energy,  'energy')}
+    </div>
+
+    <div class="section-title">Действия</div>
+    <div class="actions-grid">
+      <button class="action-btn primary" onclick="doAction('feed')" ${pet.is_sleeping?'':''}> 
+        <span class="btn-icon">🍽️</span>Покормить
+      </button>
+      <button class="action-btn" onclick="doAction('play')" ${pet.is_sleeping?'disabled':''}>
+        <span class="btn-icon">🎮</span>Поиграть
+      </button>
+      <button class="action-btn" onclick="doAction('heal')">
+        <span class="btn-icon">💊</span>Вылечить
+      </button>
+      <button class="action-btn ${pet.is_sleeping?'sleeping':''}" onclick="doAction('${pet.is_sleeping?'wake':'sleep'}')">
+        <span class="btn-icon">${pet.is_sleeping?'☀️':'😴'}</span>${pet.is_sleeping?'Проснуться':'Спать'}
+      </button>
+    </div>
+  `;
+}
+
+function renderStat(emoji, label, val, type) {
+  const warn = val <= 20;
+  return `
+    <div class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">${emoji} ${label}</span>
+        <span class="stat-value ${warn?'stat-warn':''}">${val}%</span>
+      </div>
+      <div class="stat-bar-bg">
+        <div class="stat-bar-fill bar-${type}" style="width:${val}%"></div>
+      </div>
+    </div>`;
+}
+
+function renderNewPetForm() {
+  return `
+    <div style="padding:20px 0">
+      <div class="form-card">
+        <div style="font-size:64px;margin-bottom:12px">🥚</div>
+        <div class="form-title">Заведи питомца!</div>
+        <div class="form-sub">Дай имя своему новому другу</div>
+        <input class="form-input" id="pet-name-input" placeholder="Имя питомца..." maxlength="32">
+        <div class="section-title" style="text-align:left;margin-bottom:8px">Выбери вид</div>
+        <div class="species-grid" id="species-grid">
+          ${[['cat','🐱','Кот'],['dog','🐶','Пёс'],['dragon','🐲','Дракон'],['fox','🦊','Лиса'],
+             ['bunny','🐰','Кролик'],['bear','🐻','Медведь'],['tiger','🐯','Тигр'],['dino','🦕','Дино']]
+            .map(([id,em,nm],i)=>`
+              <div class="species-btn ${i===0?'selected':''}" onclick="selectSpecies('${id}', this)">
+                ${em}<div class="species-label">${nm}</div>
+              </div>`).join('')}
+        </div>
+        <button class="submit-btn" onclick="createPet()">🥚 Создать питомца!</button>
+      </div>
+    </div>`;
+}
+
+let selectedSpecies = 'cat';
+function selectSpecies(s, el) {
+  selectedSpecies = s;
+  document.querySelectorAll('.species-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function createPet() {
+  const name = document.getElementById('pet-name-input').value.trim();
+  if (!name || name.length < 2) { showToast('Имя должно быть минимум 2 символа', 'error'); return; }
+  const speciesEmoji = { cat:'🐱', dog:'🐶', dragon:'🐲', fox:'🦊', bunny:'🐰', bear:'🐻', tiger:'🐯', dino:'🦕' };
+  state.pet = {
+    id: 1, name, species: selectedSpecies, evolution_stage: 'baby',
+    level: 1, experience: 0, xp_to_next: 100,
+    health: 80, hunger: 70, mood: 75, energy: 90,
+    age_days: 0, is_sleeping: false, is_alive: true,
+  };
+  updateHeader();
+  renderPetPage();
+  showToast(`🎉 ${name} появился на свет!`, 'success');
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+function doAction(action) {
+  const { pet, user } = state;
+  if (!pet) return;
+
+  const effects = {
+    feed:  { hunger: +25, mood: +5,  msg: `🍽️ ${pet.name} сытно поел! +25 сытости`, xp: 5 },
+    play:  { mood: +20, energy: -15, hunger: -5, msg: `🎮 ${pet.name} отлично поиграл! +20 настроения`, xp: 8 },
+    heal:  { health: +30, msg: `💊 ${pet.name} вылечен! +30 здоровья`, xp: 3 },
+    sleep: { is_sleeping: true,  msg: `😴 ${pet.name} засыпает...` },
+    wake:  { is_sleeping: false, energy: +40, mood: +10, msg: `☀️ ${pet.name} проснулся!`, xp: 3 },
+  };
+
+  const fx = effects[action];
+  if (!fx) return;
+
+  // Применяем эффекты
+  for (const [k, v] of Object.entries(fx)) {
+    if (k === 'msg' || k === 'xp') continue;
+    if (k === 'is_sleeping') { pet[k] = v; continue; }
+    pet[k] = Math.max(0, Math.min(100, (pet[k] || 0) + v));
+  }
+
+  // Опыт
+  if (fx.xp) {
+    pet.experience = (pet.experience || 0) + fx.xp;
+    if (pet.experience >= pet.xp_to_next) {
+      pet.experience -= pet.xp_to_next;
+      pet.level++;
+      pet.xp_to_next = Math.ceil(100 * Math.pow(1.5, pet.level));
+      setTimeout(() => showToast(`🆙 Уровень ${pet.level}!`, 'success'), 500);
+    }
+  }
+
+  // Монеты за действие
+  if (user && action !== 'sleep' && action !== 'wake') {
+    user.coins += 2;
+  }
+
+  updateHeader();
+  renderPetPage();
+  showToast(fx.msg, 'success');
+  haptic();
+}
+
+// ── Shop ─────────────────────────────────────────────────────────────────────
+const shopCats = [
+  ['all','🏪 Все'], ['food','🍎 Еда'], ['toy','🎮 Игрушки'],
+  ['medicine','💊 Лечение'], ['boost','⚡ Бусты'],
+];
+
+function renderShop() {
+  // Категории
+  document.getElementById('shop-cats').innerHTML = shopCats
+    .map(([id, label]) => `
+      <button class="cat-btn ${state.shop_category===id?'active':''}"
+        onclick="setShopCat('${id}')">${label}</button>`).join('');
+
+  const items = state.shop_category === 'all'
+    ? state.shop_items
+    : state.shop_items.filter(i => i.category === state.shop_category);
+
+  document.getElementById('shop-grid').innerHTML = items.map(item => `
+    <div class="shop-item" onclick="showBuyModal(${item.id})">
+      <div class="rarity-badge rarity-${item.rarity}">${rarityLabel(item.rarity)}</div>
+      <div class="shop-item-emoji">${item.emoji}</div>
+      <div class="shop-item-name">${item.name}</div>
+      <div class="shop-item-desc">${item.description}</div>
+      <div class="shop-item-price">🪙 ${item.price}</div>
+    </div>`).join('');
+}
+
+function setShopCat(cat) {
+  state.shop_category = cat;
+  renderShop();
+}
+
+function rarityLabel(r) {
+  return { common:'Обычный', uncommon:'Необычный', rare:'Редкий', epic:'Эпический', legendary:'Легендарный' }[r] || r;
+}
+
+let pendingBuyId = null;
+function showBuyModal(itemId) {
+  const item = state.shop_items.find(i => i.id === itemId);
+  if (!item) return;
+  pendingBuyId = itemId;
+  document.getElementById('modal-title').textContent = `${item.emoji} ${item.name}`;
+  document.getElementById('modal-body').innerHTML =
+    `${item.description}<br><br>Цена: <b style="color:var(--gold)">🪙 ${item.price}</b><br>У тебя: <b style="color:var(--gold)">🪙 ${state.user?.coins || 0}</b>`;
+  document.getElementById('modal-confirm').textContent = '🛒 Купить';
+  document.getElementById('modal-confirm').onclick = () => buyItem(itemId);
+  document.getElementById('modal-overlay').classList.add('show');
+  haptic();
+}
+
+function buyItem(itemId) {
+  const item = state.shop_items.find(i => i.id === itemId);
+  if (!item || !state.user) return;
+  if (state.user.coins < item.price) { showToast('Недостаточно монет!', 'error'); closeModal(); return; }
+  state.user.coins -= item.price;
+  const existing = state.inventory.find(e => e.item.id === itemId);
+  if (existing) existing.quantity++;
+  else state.inventory.push({ item, quantity: 1 });
+  closeModal();
+  updateHeader();
+  renderInventory();
+  showToast(`✅ Куплено: ${item.name}!`, 'success');
+  haptic();
+}
+
+// ── Inventory ─────────────────────────────────────────────────────────────────
+function renderInventory() {
+  const list = document.getElementById('inv-list');
+  if (!state.inventory.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🎒</div><div class="empty-state-text">Инвентарь пуст</div><div class="empty-state-sub">Купи предметы в магазине</div></div>`;
+    return;
+  }
+  list.innerHTML = state.inventory.map(({ item, quantity }) => `
+    <div class="inv-item">
+      <div class="inv-item-emoji">${item.emoji}</div>
+      <div class="inv-item-info">
+        <div class="inv-item-name">${item.name}</div>
+        <div class="inv-item-desc">${item.description}</div>
+      </div>
+      <div class="inv-item-qty">×${quantity}</div>
+      <button class="use-btn" onclick="useItem(${item.id})">Исп.</button>
+    </div>`).join('');
+}
+
+function useItem(itemId) {
+  const entry = state.inventory.find(e => e.item.id === itemId);
+  if (!entry || !state.pet) return;
+  const { item } = entry;
+  const fx = item.effects || {};
+
+  if (fx.hunger_restore) state.pet.hunger = Math.min(100, state.pet.hunger + fx.hunger_restore);
+  if (fx.health_restore) state.pet.health = Math.min(100, state.pet.health + fx.health_restore);
+  if (fx.mood_boost)     state.pet.mood   = Math.min(100, state.pet.mood   + fx.mood_boost);
+  if (fx.energy_restore) state.pet.energy = Math.min(100, state.pet.energy + fx.energy_restore);
+  if (fx.xp_bonus && state.pet) state.pet.experience = Math.min(state.pet.xp_to_next - 1, state.pet.experience + fx.xp_bonus);
+  if (fx.coins_bonus && state.user) state.user.coins += fx.coins_bonus;
+
+  entry.quantity--;
+  if (entry.quantity <= 0) state.inventory = state.inventory.filter(e => e.item.id !== itemId);
+
+  updateHeader();
+  renderInventory();
+  renderPetPage();
+  showToast(`${item.emoji} Использован: ${item.name}!`, 'success');
+  haptic();
+}
+
+// ── Quests ────────────────────────────────────────────────────────────────────
+function renderQuests() {
+  const active = document.getElementById('quests-active');
+  if (!state.quests.length) {
+    active.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📜</div><div class="empty-state-text">Нет активных квестов</div></div>`;
+  } else {
+    active.innerHTML = state.quests.map(q => {
+      const prog = Object.values(q.progress || {})[0] || { current: 0, target: 1 };
+      const pct = Math.round(prog.current / prog.target * 100);
+      return `
+        <div class="quest-card">
+          <div class="quest-header">
+            <div class="quest-title">${q.title}</div>
+            <span class="quest-type-badge quest-${q.quest_type}">${q.quest_type === 'daily' ? 'Ежедн.' : q.quest_type === 'weekly' ? 'Нед.' : 'История'}</span>
+          </div>
+          <div class="quest-desc">${q.description}</div>
+          <div class="quest-progress-bar"><div class="quest-progress-fill" style="width:${pct}%"></div></div>
+          <div style="font-size:11px;color:var(--text2);margin-bottom:8px">${prog.current} / ${prog.target}</div>
+          <div class="quest-rewards">
+            <span class="reward-chip">🪙 ${q.reward_coins}</span>
+            <span class="reward-chip">✨ ${q.reward_xp} XP</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // Daily reward
+  const daily = document.getElementById('daily-section');
+  const streak = state.daily_streak;
+  const dots = Array.from({length:7}, (_,i) => `
+    <div class="streak-dot ${i < streak % 7 ? 'done' : ''}">${i < streak % 7 ? '🔥' : i + 1}</div>`).join('');
+
+  daily.innerHTML = `
+    <div class="daily-card">
+      <div class="daily-glow"></div>
+      <div class="daily-icon">🎁</div>
+      <div class="daily-title">Ежедневная награда</div>
+      <div class="daily-sub">Стрик: ${streak} дней подряд 🔥</div>
+      <div class="daily-streak">${dots}</div>
+      <button class="claim-btn" onclick="claimDaily()" ${state.daily_claimed ? 'disabled' : ''}>
+        ${state.daily_claimed ? '✅ Уже получено сегодня' : `🎁 Получить +${50 + Math.min(streak,6)*10} монет`}
+      </button>
+    </div>`;
+}
+
+function claimDaily() {
+  if (state.daily_claimed || !state.user) return;
+  const coins = 50 + Math.min(state.daily_streak, 6) * 10;
+  state.user.coins += coins;
+  state.daily_streak++;
+  state.daily_claimed = true;
+  updateHeader();
+  renderQuests();
+  showToast(`🎁 +${coins} монет! Стрик: ${state.daily_streak} дней`, 'success');
+  haptic('heavy');
+}
+
+// ── Profile ───────────────────────────────────────────────────────────────────
+function renderProfile() {
+  const { user, pet } = state;
+  document.getElementById('profile-name').textContent = user?.first_name || 'Игрок';
+
+  document.getElementById('profile-stats').innerHTML = [
+    ['🪙', user?.coins || 0, 'Монеты'],
+    ['⚔️', pet?.level || 0, 'Уровень'],
+    ['📅', pet?.age_days || 0, 'Дней'],
+  ].map(([em, val, lbl]) => `
+    <div class="profile-stat">
+      <div style="font-size:24px">${em}</div>
+      <div class="profile-stat-value">${val}</div>
+      <div class="profile-stat-label">${lbl}</div>
+    </div>`).join('');
+
+  const lb = document.getElementById('leaderboard');
+  lb.innerHTML = state.leaderboard.map(e => {
+    const medals = { 1:'🥇', 2:'🥈', 3:'🥉' };
+    return `
+      <div class="leaderboard-item">
+        <div class="lb-rank">${medals[e.rank] || e.rank}</div>
+        <div class="lb-pet">${e.pet_emoji}</div>
+        <div class="lb-info">
+          <div class="lb-pet-name">${e.pet_name}</div>
+          <div class="lb-owner">${e.user_name}</div>
+        </div>
+        <div class="lb-level">Ур. ${e.level}</div>
+      </div>`;
+  }).join('');
+}
+
+// ── Navigation ───────────────────────────────────────────────────────────────
+function switchPage(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`page-${name}`).classList.add('active');
+  btn.classList.add('active');
+  haptic();
+}
+
+// ── Modal ────────────────────────────────────────────────────────────────────
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('show');
+}
+
+// ── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ── Haptic ───────────────────────────────────────────────────────────────────
+function haptic(style = 'light') {
+  tg?.HapticFeedback?.impactOccurred(style);
+}
+
+// ── Ripple ───────────────────────────────────────────────────────────────────
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.action-btn, .submit-btn, .claim-btn');
+  if (!btn) return;
+  const r = document.createElement('span');
+  r.className = 'ripple';
+  const rect = btn.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  r.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX-rect.left-size/2}px;top:${e.clientY-rect.top-size/2}px`;
+  btn.appendChild(r);
+  setTimeout(() => r.remove(), 500);
+});
+
+// ── Start ────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
